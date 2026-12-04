@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="素材仓库">
+<meta name="theme-color" content="#1d1b2e">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<title>素材仓库</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=ZCOOL+QingKe+HuangYou&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 独立开发者的工具，利落、有一点游戏感
+   IDEA: 游戏里的“背包/仓库”——每件素材是一格道具，标着数量和被谁装备
+   PICTURE: 顶部统计条 + 道具格列表本身
+   COLOUR and TYPE: 墨紫底字、番茄红强调、青绿表示“已装备(已使用)”；标题庆科黄油体，正文思源黑体
+   LAYOUT: 标题与统计 → 标签页 → 筛选条 → 列表；弹窗编辑 */
+:root{color-scheme:light dark;--bg:light-dark(#f6f5fb,#15141f);--card:light-dark(#fff,#1f1d2d);--ink:light-dark(#1d1b2e,#ecebf5);--mute:light-dark(#6b6880,#a3a0b8);--line:light-dark(#e3e1ee,#33304a);--acc:#ff5a36;--teal:light-dark(#1f8a84,#47c2b9);--chip:light-dark(#efedf7,#2a2840)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans SC",system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 14px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,14px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--ink);color:var(--bg);padding:28px 0 22px}
+h1{font:400 clamp(34px,6vw,52px)/1.05 "ZCOOL QingKe HuangYou",sans-serif;margin:0 0 6px;letter-spacing:1px}
+.sub{color:color-mix(in srgb,var(--bg) 70%,transparent);margin:0 0 20px;font-size:15px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.stat{background:color-mix(in srgb,var(--bg) 9%,transparent);border-radius:14px;padding:12px 14px}
+.stat b{display:block;font:400 clamp(22px,3.4vw,32px)/1.1 "ZCOOL QingKe HuangYou",sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat span{font-size:13px;color:color-mix(in srgb,var(--bg) 72%,transparent)}
+.stat.hot b{color:var(--acc)}
+@media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#note{font-size:13px;margin-top:12px;color:color-mix(in srgb,var(--bg) 72%,transparent)}
+</style>
+<header><div class="wrap">
+  <h1>素材仓库</h1>
+  <p class="sub">买过的、想买的、用在了谁身上——都在这一格一格里。</p>
+  <div class="stats">
+    <div class="stat"><b id="sCount">0</b><span>已入库素材</span></div>
+    <div class="stat"><b id="sSpent">¥0</b><span>累计花费</span></div>
+    <div class="stat hot"><b id="sIdle">0</b><span>买了还没用</span></div>
+    <div class="stat"><b id="sWish">0</b><span id="sWishSub">愿望单</span></div>
+  </div>
+  <div id="note">正在连接存储…</div>
+</div></header>
+
+<style>
+.tabs{display:flex;gap:6px;margin:18px 0 12px;overflow-x:auto}
+.tabs button{flex:none;border:0;background:transparent;font-weight:700;color:var(--mute);border-radius:999px}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.bar input[type=search]{flex:1 1 220px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--card);font-size:16px}
+.bar select{min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--card);font-size:16px}
+.add{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:8px}
+.chips button{flex:none;min-height:36px;border-radius:999px;font-size:14px;background:var(--chip);border:0}
+.chips button[aria-pressed=true]{background:var(--acc);color:#fff}
+</style>
+<main class="wrap">
+  <div class="tabs" role="tablist">
+    <button role="tab" data-tab="owned" aria-selected="true">已入库</button>
+    <button role="tab" data-tab="wish" aria-selected="false">愿望清单</button>
+    <button role="tab" data-tab="usage" aria-selected="false">按项目 / 角色</button>
+    <button role="tab" data-tab="data" aria-selected="false">同步 / 备份</button>
+  </div>
+  <div id="tools">
+    <div class="bar">
+      <input type="search" id="q" placeholder="搜名称、店铺、作者、标签、角色…">
+      <select id="useF" aria-label="使用情况"><option value="all">全部</option><option value="used">已使用</option><option value="idle">未使用</option></select>
+      <select id="sort" aria-label="排序"><option value="new">最近添加</option><option value="date">购买日期</option><option value="price">总价高→低</option><option value="unit">单价高→低</option><option value="name">名称</option></select>
+      <button class="add" id="addBtn">＋ 添加素材</button>
+    </div>
+    <div class="chips" id="cats"></div>
+  </div>
+
+<style>
+.list{display:grid;gap:10px;padding-bottom:60px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px}
+.item h3{margin:0;font-size:17px;line-height:1.35;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.tag{font-size:12px;font-weight:500;padding:2px 8px;border-radius:999px;background:var(--chip);color:var(--mute);white-space:nowrap}
+.tag.cat{background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc)}
+.meta{font-size:14px;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 14px}
+.price{text-align:right;white-space:nowrap}
+.price b{font-size:20px;display:block}
+.price small{color:var(--mute);font-size:13px}
+.uses{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
+.use{font-size:13px;padding:3px 10px;border-radius:8px;background:color-mix(in srgb,var(--teal) 15%,transparent);color:var(--teal);font-weight:500}
+.idle{font-size:13px;color:var(--acc)}
+.acts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.acts a,.acts button{min-height:38px;font-size:14px;display:inline-flex;align-items:center;padding:0 12px;border-radius:9px;border:1px solid var(--line);text-decoration:none;color:var(--ink);background:transparent}
+.acts .go{background:var(--teal);border-color:var(--teal);color:#fff}
+.notes{grid-column:1/-1;font-size:14px;color:var(--mute);white-space:pre-wrap;overflow-wrap:anywhere}
+.empty{text-align:center;padding:48px 16px;color:var(--mute);background:var(--card);border:1px dashed var(--line);border-radius:14px}
+.empty button{margin-top:12px}
+.proj{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.proj h2{font:400 26px/1.1 "ZCOOL QingKe HuangYou",sans-serif;margin:0 0 10px}
+.role{border-top:1px solid var(--line);padding:10px 0;display:grid;grid-template-columns:9em minmax(0,1fr);gap:10px}
+.role>b{color:var(--teal)}
+.role ul{margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px}
+.role li button{min-height:34px;font-size:14px;background:var(--chip);border:0}
+@media(max-width:600px){.item{grid-template-columns:minmax(0,1fr)}.price{text-align:left}.role{grid-template-columns:minmax(0,1fr)}}
+textarea.io{width:100%;min-height:200px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--card);font:13px/1.4 ui-monospace,monospace}
+</style>
+  <div id="view" class="list"></div>
+</main>
+
+<style>
+.dlg{position:fixed;inset:0;background:rgb(0 0 0/.45);display:none;align-items:flex-start;justify-content:center;padding:4vh 10px;overflow:auto;z-index:9}
+.dlg.on{display:flex}
+.box{background:var(--card);border-radius:16px;padding:20px;width:min(640px,100%);box-shadow:0 20px 60px rgb(0 0 0/.3)}
+.box h2{margin:0 0 14px;font:400 28px/1.1 "ZCOOL QingKe HuangYou",sans-serif}
+.g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+.g .w{grid-column:1/-1}
+label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+label input,label select,label textarea{min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg);color:var(--ink)}
+.unit{font-size:14px;color:var(--teal);align-self:end;padding-bottom:10px}
+.urow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;gap:8px;margin-bottom:8px}
+.urow input{min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg)}
+.foot{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:16px}
+.foot .del{margin-right:auto;color:var(--acc)}
+.save{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+@media(max-width:600px){.g{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="dlg" id="dlg" role="dialog" aria-modal="true" aria-labelledby="dT">
+ <form class="box" id="form">
+  <h2 id="dT">添加素材</h2>
+  <div class="g">
+   <label class="w">素材名称 *<input id="fName" required placeholder="如：古风少女立绘 表情差分包"></label>
+   <label>分类<input id="fCat" list="catList" placeholder="立绘 / 背景 / BGM…"><datalist id="catList"></datalist></label>
+   <label>状态<select id="fStatus"><option value="owned">已入库（已买到）</option><option value="wish">愿望清单（还没买 / 没收到）</option></select></label>
+   <label>店铺 / 平台<input id="fShop" placeholder="如：橙光素材、itch.io、淘宝…"></label>
+   <label>作者 / 画师<input id="fAuthor"></label>
+   <label>总价<input id="fPrice" type="number" min="0" step="0.01" inputmode="decimal"></label>
+   <label>币种<select id="fCur"><option>¥</option><option>$</option><option>€</option><option>JP¥</option></select></label>
+   <label>打包内数量（件）<input id="fQty" type="number" min="1" step="1" value="1" inputmode="numeric"></label>
+   <div class="unit" id="fUnit">单价：—</div>
+   <label class="w">下载链接<input id="fLink" type="url" placeholder="https://…"></label>
+   <label>提取码 / 密码<input id="fCode"></label>
+   <label>购买日期<input id="fDate" type="date"></label>
+   <label class="w">授权说明<input id="fLic" placeholder="如：可商用、需署名、仅限单个作品…"></label>
+   <label class="w">标签（用空格分隔）<input id="fTags" placeholder="古风 女 差分"></label>
+   <div class="w"><div style="font-size:14px;color:var(--mute);margin-bottom:6px">用在哪里（项目 · 角色 / 用途）</div><div id="fUses"></div><button type="button" id="addUse">＋ 添加一条用途</button></div>
+   <label class="w">备注<textarea id="fNotes" rows="3"></textarea></label>
+  </div>
+  <div class="foot"><button type="button" class="del" id="fDel">删除</button><button type="button" id="fCancel">取消</button><button class="save" type="submit">保存</button></div>
+ </form>
+</div>
+
+<script>
+{
+const CATS=['角色立绘','背景','CG','UI','图标','特效','BGM','音效','字体','视频','其他'];
+let items=[],tab='owned',cat='全部',editing=null,store=null,col=null,confirmDel=false;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>{const n=parseFloat(v);return isFinite(n)?n:0};
+const fmt=(n,c)=>(c||'¥')+(Math.round(n*100)/100).toLocaleString('zh-CN');
+const unitOf=it=>it.price&&it.qty>0?it.price/it.qty:0;
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const sumBy=list=>{const m={};list.forEach(i=>{if(i.price)m[i.cur||'¥']=(m[i.cur||'¥']||0)+num(i.price)});const k=Object.keys(m);return k.length?k.map(c=>fmt(m[c],c)).join(' + '):'¥0'};
+
+/* ---------- storage: 本机 localStorage + 可选 GitHub Gist 同步 ---------- */
+const LKEY='asset-vault-v1',GKEY='asset-vault-gh',FILE='asset-vault.json';
+let dels={},gh={token:'',gist:''},syncing=false,dirty=false,timer=null,lastSync=0;
+function loadLocal(){try{const d=JSON.parse(localStorage.getItem(LKEY)||'[]');if(Array.isArray(d)){items=d}else{items=d.items||[];dels=d.dels||{}}}catch(e){items=[]}
+  try{gh={...gh,...JSON.parse(localStorage.getItem(GKEY)||'{}')}}catch(e){}}
+function saveLocal(){try{localStorage.setItem(LKEY,JSON.stringify({items,dels}))}catch(e){note('保存失败：浏览器不允许本地存储，请马上导出备份。')}}
+async function persist(it){if(it)it.updated=Date.now();saveLocal();queue()}
+async function remove(id){items=items.filter(i=>i.id!==id);dels[id]=Date.now();saveLocal();render();queue()}
+function note(t){$('note').textContent=t}
+function queue(){if(!gh.token)return;dirty=true;clearTimeout(timer);timer=setTimeout(sync,1500)}
+const ts=i=>i.updated||i.created||0;
+function merge(A,B){
+  const d={...A.dels};for(const[k,v]of Object.entries(B.dels||{}))d[k]=Math.max(d[k]||0,v);
+  const m=new Map();for(const i of [...A.items,...(B.items||[])]){if(!i||!i.id)continue;const o=m.get(i.id);if(!o||ts(i)>ts(o))m.set(i.id,i)}
+  return{items:[...m.values()].filter(i=>!(d[i.id]>=ts(i))),dels:d};
+}
+async function api(path,opt={}){
+  const r=await fetch('https://api.github.com'+path,{...opt,headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+gh.token,...(opt.body?{'Content-Type':'application/json'}:{})}});
+  if(r.status===401)throw new Error('令牌无效或已过期');if(!r.ok)throw new Error('GitHub 返回 '+r.status);return r.json();
+}
+async function findGist(){
+  for(let pg=1;pg<=5;pg++){const l=await api('/gists?per_page=100&page='+pg);const g=l.find(x=>x.files&&x.files[FILE]);if(g)return g.id;if(l.length<100)break}
+  const g=await api('/gists',{method:'POST',body:JSON.stringify({description:'素材仓库数据（自动同步，勿手动改）',public:false,files:{[FILE]:{content:JSON.stringify({items,dels})}}})});return g.id;
+}
+async function sync(){
+  if(!gh.token||syncing)return;syncing=true;dirty=false;note('正在与 GitHub 同步…');
+  try{
+    if(!gh.gist){gh.gist=await findGist();localStorage.setItem(GKEY,JSON.stringify(gh))}
+    const g=await api('/gists/'+gh.gist);const f=g.files[FILE];
+    let remote={items:[],dels:{}};if(f){let c=f.content;if(f.truncated)c=await (await fetch(f.raw_url)).text();try{remote=JSON.parse(c)}catch(_){}}
+    const merged=merge({items,dels},remote),out=JSON.stringify(merged);
+    items=merged.items;dels=merged.dels;saveLocal();
+    if(out!==JSON.stringify({items:remote.items||[],dels:remote.dels||{}}))await api('/gists/'+gh.gist,{method:'PATCH',body:JSON.stringify({files:{[FILE]:{content:out}}})});
+    lastSync=Date.now();note('已同步到 GitHub · '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}));
+    if(tab!=='data')render();else stats();
+  }catch(e){note('同步失败：'+e.message+'。数据已存在本机，联网后会再试。')}
+  syncing=false;if(dirty)queue();
+}
+loadLocal();
+note(gh.token?'正在连接 GitHub…':'数据保存在这台设备的浏览器里。想让手机和电脑同步，去“同步/备份”页连接 GitHub。');
+if(gh.token)setTimeout(sync,50);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&gh.token&&Date.now()-lastSync>20000)sync()});
+/* ---------- render ---------- */
+function stats(){
+  const own=items.filter(i=>i.status!=='wish'),wish=items.filter(i=>i.status==='wish');
+  $('sCount').textContent=own.length;
+  $('sSpent').textContent=sumBy(own);
+  $('sIdle').textContent=own.filter(i=>!(i.uses||[]).length).length;
+  $('sWish').textContent=wish.length;
+  $('sWishSub').textContent='愿望单 · 约 '+sumBy(wish);
+  $('catList').innerHTML=[...new Set([...CATS,...items.map(i=>i.cat).filter(Boolean)])].map(c=>`<option value="${esc(c)}">`).join('');
+}
+function chips(pool){
+  const cs=['全部',...new Set([...CATS.filter(c=>pool.some(i=>i.cat===c)),...pool.map(i=>i.cat||'其他')])];
+  if(!cs.includes(cat))cat='全部';
+  $('cats').innerHTML=cs.map(c=>{const n=c==='全部'?pool.length:pool.filter(i=>(i.cat||'其他')===c).length;return `<button aria-pressed="${c===cat}" data-cat="${esc(c)}">${esc(c)} ${n}</button>`}).join('');
+}
+function filtered(pool){
+  const q=$('q').value.trim().toLowerCase(),u=$('useF').value,s=$('sort').value;
+  let r=pool.filter(i=>cat==='全部'||(i.cat||'其他')===cat);
+  if(u==='used')r=r.filter(i=>(i.uses||[]).length);if(u==='idle')r=r.filter(i=>!(i.uses||[]).length);
+  if(q)r=r.filter(i=>[i.name,i.shop,i.author,i.cat,i.notes,i.lic,(i.tags||[]).join(' '),...(i.uses||[]).map(x=>x.p+' '+x.r)].join(' ').toLowerCase().includes(q));
+  const by={new:(a,b)=>(b.created||0)-(a.created||0),date:(a,b)=>String(b.date||'').localeCompare(String(a.date||'')),price:(a,b)=>num(b.price)-num(a.price),unit:(a,b)=>unitOf(b)-unitOf(a),name:(a,b)=>String(a.name).localeCompare(String(b.name),'zh')};
+  return r.sort(by[s]);
+}
+function card(i){
+  const u=unitOf(i),uses=i.uses||[],wish=i.status==='wish';
+  const link=/^https:\/\//i.test(i.link||'')?`<a class="go" href="${esc(i.link)}" target="_blank" rel="noopener">${wish?'打开商品页':'打开下载链接'}</a>`:(i.link?`<span class="tag">${esc(i.link)}</span>`:'');
+  return `<article class="item">
+   <div><h3>${esc(i.name)} <span class="tag cat">${esc(i.cat||'其他')}</span>${(i.tags||[]).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</h3>
+   <div class="meta">${i.shop?`<span>店铺：${esc(i.shop)}</span>`:''}${i.author?`<span>作者：${esc(i.author)}</span>`:''}${i.date?`<span>${wish?'计划':'购于'} ${esc(i.date)}</span>`:''}${i.lic?`<span>授权：${esc(i.lic)}</span>`:''}${i.code?`<span>提取码：${esc(i.code)}</span>`:''}</div></div>
+   <div class="price"><b>${i.price?esc(fmt(num(i.price),i.cur)):'免费/未填'}</b><small>${esc(i.qty||1)} 件${u?' · 单价 '+esc(fmt(u,i.cur)):''}</small></div>
+   ${wish?'':`<div class="uses">${uses.length?uses.map(x=>`<span class="use">${esc(x.p||'未命名项目')} · ${esc(x.r||'用途未填')}</span>`).join(''):'<span class="idle">还没用上</span>'}</div>`}
+   ${i.notes?`<div class="notes">${esc(i.notes)}</div>`:''}
+   <div class="acts">${link}${i.code?`<button data-copy="${esc(i.id)}">复制提取码</button>`:''}${wish?`<button data-got="${esc(i.id)}">✓ 已入手</button>`:''}<button data-edit="${esc(i.id)}">编辑</button></div>
+  </article>`;
+}
+function render(){
+  stats();
+  document.querySelectorAll('[role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===tab));
+  $('tools').hidden=!(tab==='owned'||tab==='wish');
+  $('useF').hidden=tab==='wish';
+  const v=$('view');
+  if(tab==='owned'||tab==='wish'){
+    const pool=items.filter(i=>(i.status==='wish')===(tab==='wish'));
+    chips(pool);const r=filtered(pool);
+    v.innerHTML=r.length?r.map(card).join(''):pool.length?'<div class="empty">没有符合筛选的素材</div>':
+      `<div class="empty">${tab==='wish'?'愿望清单是空的。看中的素材先记在这里，买到后点“已入手”。':'仓库还是空的。'}<br><button class="add" data-new>＋ 添加第一件</button>${items.length?'':' <button data-demo>填入几条示例看看</button>'}</div>`;
+  }else if(tab==='usage'){
+    const m={};items.filter(i=>i.status!=='wish').forEach(i=>(i.uses||[]).forEach(x=>{const p=x.p||'未命名项目',r=x.r||'用途未填';((m[p]??={})[r]??=[]).push(i)}));
+    const ps=Object.keys(m);
+    v.innerHTML=ps.length?ps.map(p=>`<section class="proj"><h2>${esc(p)}</h2>${Object.keys(m[p]).map(r=>`<div class="role"><b>${esc(r)}</b><ul>${m[p][r].map(i=>`<li><button data-edit="${esc(i.id)}">${esc(i.name)}</button></li>`).join('')}</ul></div>`).join('')}</section>`).join(''):'<div class="empty">还没有素材登记了用途。编辑素材时在“用在哪里”填上项目和角色，就会汇总到这里。</div>';
+  }else{
+    v.innerHTML=`<div class="proj"><h2>手机电脑同步</h2>
+    ${gh.token?`<p>已连接 GitHub，数据存在你账号下的私密 Gist 里。每次改动会自动同步，打开页面时也会拉取最新数据。</p><div class="acts"><button class="go" id="syncNow">立即同步</button><button id="ghOff">在这台设备上断开</button></div>`:
+    `<p>在 GitHub 创建一个只勾选 <b>gist</b> 权限的令牌（Personal access token, classic），粘贴到下面。手机和电脑各粘贴一次同一个令牌，数据就能互通。</p>
+    <div class="bar"><input type="search" id="tok" placeholder="ghp_…" autocomplete="off" style="flex:1 1 260px"><button class="go add" id="ghOn">连接</button></div>
+    <p style="font-size:14px;color:var(--mute)">令牌只保存在这台设备的浏览器里。<a href="https://github.com/settings/tokens/new?scopes=gist&description=%E7%B4%A0%E6%9D%90%E4%BB%93%E5%BA%93" target="_blank" rel="noopener">点这里去创建令牌</a>（过期时间可选 No expiration）。</p>`}
+    </div><div class="proj"><h2>备份与导入</h2><p>定期下载一份备份放进网盘最保险。恢复时会合并：同一件素材以备份里的为准，其余保留。</p>
+    <textarea class="io" id="io">${esc(JSON.stringify(items,null,1))}</textarea>
+    <div class="acts"><button class="go" id="dl">下载备份文件 (.json)</button><button id="ul">从备份文件恢复</button><input type="file" id="file" accept=".json,application/json" hidden><button id="cp">复制全部</button><button id="imp">导入粘贴的数据</button><span id="ioMsg" class="tag"></span></div></div>`;
+  }
+}
+
+/* ---------- form ---------- */
+function useRow(x={}){const d=document.createElement('div');d.className='urow';d.innerHTML=`<input placeholder="项目，如：十年清风" value="${esc(x.p)}"><input placeholder="角色 / 用途，如：女主立绘" value="${esc(x.r)}"><button type="button" aria-label="删除这条">✕</button>`;d.lastChild.onclick=()=>d.remove();$('fUses').append(d)}
+function upUnit(){const p=num($('fPrice').value),q=Math.max(1,parseInt($('fQty').value)||1);$('fUnit').textContent=p?'单价：'+fmt(p/q,$('fCur').value)+' / 件':'单价：—'}
+function openForm(it){
+  editing=it||null;confirmDel=false;$('fDel').textContent='删除';
+  const i=it||{status:tab==='wish'?'wish':'owned',qty:1,cur:'¥',cat:cat!=='全部'?cat:'',date:tab==='wish'?'':today()};
+  $('dT').textContent=it?'编辑素材':'添加素材';
+  [['fName','name'],['fCat','cat'],['fStatus','status'],['fShop','shop'],['fAuthor','author'],['fPrice','price'],['fCur','cur'],['fQty','qty'],['fLink','link'],['fCode','code'],['fDate','date'],['fLic','lic'],['fNotes','notes']].forEach(([f,k])=>$(f).value=i[k]??'');
+  if(!$('fCur').value)$('fCur').value='¥';if(!$('fStatus').value)$('fStatus').value='owned';
+  $('fTags').value=(i.tags||[]).join(' ');
+  $('fUses').innerHTML='';(i.uses||[]).forEach(useRow);
+  $('fDel').hidden=!it;upUnit();$('dlg').classList.add('on');$('fName').focus();
+}
+const closeForm=()=>{$('dlg').classList.remove('on');editing=null};
+$('form').addEventListener('submit',e=>{
+  e.preventDefault();
+  const it={...(editing||{id:'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),created:Date.now()}),
+    name:$('fName').value.trim(),cat:$('fCat').value.trim()||'其他',status:$('fStatus').value,shop:$('fShop').value.trim(),author:$('fAuthor').value.trim(),
+    price:num($('fPrice').value),cur:$('fCur').value,qty:Math.max(1,parseInt($('fQty').value)||1),link:$('fLink').value.trim(),code:$('fCode').value.trim(),
+    date:$('fDate').value,lic:$('fLic').value.trim(),notes:$('fNotes').value.trim(),tags:$('fTags').value.split(/\s+/).filter(Boolean),
+    uses:[...$('fUses').children].map(r=>({p:r.children[0].value.trim(),r:r.children[1].value.trim()})).filter(x=>x.p||x.r)};
+  if(!it.name)return;
+  const k=items.findIndex(x=>x.id===it.id);if(k>=0)items[k]=it;else items.push(it);
+  closeForm();render();persist(it);
+});
+$('fDel').onclick=()=>{if(!editing)return;if(!confirmDel){confirmDel=true;$('fDel').textContent='再点一次确认删除';return}const id=editing.id;closeForm();remove(id)};
+$('fCancel').onclick=closeForm;
+$('dlg').addEventListener('click',e=>{if(e.target.id==='dlg')closeForm()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('dlg').classList.contains('on'))closeForm()});
+$('addUse').onclick=()=>useRow();
+['fPrice','fQty','fCur'].forEach(f=>$(f).addEventListener('input',upUnit));
+$('addBtn').onclick=()=>openForm();
+
+/* ---------- events ---------- */
+document.addEventListener('change',async e=>{if(e.target.id!=='file'||!e.target.files[0])return;try{$('io').value=await e.target.files[0].text();document.getElementById('imp').click()}catch(_){$('ioMsg').textContent='读取文件失败'}});
+document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b){tab=b.dataset.tab;cat='全部';render()}});
+$('cats').addEventListener('click',e=>{const b=e.target.closest('[data-cat]');if(b){cat=b.dataset.cat;render()}});
+['q','useF','sort'].forEach(f=>$(f).addEventListener('input',render));
+$('view').addEventListener('click',async e=>{
+  const t=e.target.closest('button');if(!t)return;
+  const find=id=>items.find(i=>i.id===id);
+  if(t.dataset.edit)openForm(find(t.dataset.edit));
+  else if(t.hasAttribute('data-new'))openForm();
+  else if(t.dataset.copy){try{await navigator.clipboard.writeText(find(t.dataset.copy).code);t.textContent='已复制'}catch(_){t.textContent='复制失败，请手动选中'}}
+  else if(t.dataset.got){const it={...find(t.dataset.got),status:'owned',date:today()};items=items.map(i=>i.id===it.id?it:i);render();persist(it)}
+  else if(t.hasAttribute('data-demo')){
+    const now=Date.now(),d=[
+      {name:'古风少女立绘 · 8表情差分',cat:'角色立绘',shop:'示例店铺',author:'示例画师',price:68,qty:8,date:'2026-10-12',lic:'可商用，需署名',tags:['古风','女'],uses:[{p:'示例项目',r:'女主'}]},
+      {name:'江南庭院背景 · 日/夜/雨',cat:'背景',shop:'示例店铺',price:45,qty:3,date:'2026-11-02',tags:['古风'],uses:[{p:'示例项目',r:'第一章场景'}]},
+      {name:'宫廷BGM合集',cat:'BGM',shop:'示例平台',price:120,qty:12,date:'2026-11-20',lic:'仅限单个作品',uses:[]},
+      {name:'水墨UI套件',cat:'UI',shop:'示例店铺',price:88,qty:1,status:'wish',notes:'等双十二'}];
+    for(const [k,x] of d.entries()){const it={status:'owned',cur:'¥',link:'',code:'',notes:'',lic:'',author:'',tags:[],uses:[],...x,id:'demo'+k+now.toString(36),created:now+k};items.push(it);persist(it)}
+    render();
+  }
+  else if(t.id==='ghOn'){const v=$('tok').value.trim();if(!v)return;gh={token:v,gist:''};localStorage.setItem(GKEY,JSON.stringify(gh));render();sync()}
+  else if(t.id==='ghOff'){gh={token:'',gist:''};localStorage.removeItem(GKEY);note('已在这台设备上断开 GitHub，数据仍保留在本机。');render()}
+  else if(t.id==='syncNow'){sync()}
+  else if(t.id==='dl'){const b=new Blob([JSON.stringify(items,null,1)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='素材仓库备份-'+today()+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);try{localStorage.setItem(LKEY+'-bk',String(Date.now()))}catch(_){}$('ioMsg').textContent='已下载'}
+  else if(t.id==='ul'){$('file').click()}
+  else if(t.id==='cp'){try{await navigator.clipboard.writeText($('io').value);$('ioMsg').textContent='已复制'}catch(_){$('io').select();$('ioMsg').textContent='请按 Ctrl/⌘+C 复制'}}
+  else if(t.id==='imp'){
+    try{const arr=JSON.parse($('io').value);if(!Array.isArray(arr))throw 0;let n=0;
+      for(const x of arr){if(!x||typeof x!=='object'||!x.name)continue;const it={...x,id:String(x.id||'a'+Math.random().toString(36).slice(2))};delete dels[it.id];const k=items.findIndex(i=>i.id===it.id);if(k>=0)items[k]=it;else items.push(it);await persist(it);n++}
+      render();$('ioMsg').textContent='已导入 '+n+' 条';
+    }catch(_){$('ioMsg').textContent='格式不对，请粘贴从这里复制出来的备份'}
+  }
+});
+render();
+}
+</script>
+</body>
+</html>
