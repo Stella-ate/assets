@@ -2,11 +2,13 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="素材仓库">
-<meta name="theme-color" content="#1d1b2e">
+<meta name="theme-color" content="#f6f5fb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#15141f" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
 <title>素材仓库</title>
@@ -25,34 +27,35 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans SC
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 14px}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,14px)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,14px,env(safe-area-inset-left))}
+html{background:var(--bg)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 
 <style>
-header{background:var(--ink);color:var(--bg);padding:28px 0 22px}
-h1{font:400 clamp(34px,6vw,52px)/1.05 "ZCOOL QingKe HuangYou",sans-serif;margin:0 0 6px;letter-spacing:1px}
-.sub{color:color-mix(in srgb,var(--bg) 70%,transparent);margin:0 0 20px;font-size:15px}
-.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.stat{background:color-mix(in srgb,var(--bg) 9%,transparent);border-radius:14px;padding:12px 14px}
-.stat b{display:block;font:400 clamp(22px,3.4vw,32px)/1.1 "ZCOOL QingKe HuangYou",sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.stat span{font-size:13px;color:color-mix(in srgb,var(--bg) 72%,transparent)}
+header{padding:max(14px,env(safe-area-inset-top)) 0 4px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:6px 0 14px}
+h1{font:400 clamp(28px,5vw,40px)/1.05 "ZCOOL QingKe HuangYou",sans-serif;margin:0;letter-spacing:1px}
+.pill{min-height:34px;padding:0 12px;border-radius:999px;font-size:13px;color:var(--mute);background:var(--card);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--mute)}
+.pill.ok::before{background:var(--teal)}.pill.bad::before{background:var(--acc)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 4px}
+.stat{padding:0 10px;border-left:1px solid var(--line)}.stat:first-child{border-left:0}
+.stat b{display:block;font:400 clamp(20px,4.6vw,30px)/1.15 "ZCOOL QingKe HuangYou",sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat span{display:block;font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stat.hot b{color:var(--acc)}
-@media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
-#note{font-size:13px;margin-top:12px;color:color-mix(in srgb,var(--bg) 72%,transparent)}
+.full{font-size:14px;color:var(--mute);margin:0 0 10px}
 </style>
 <header><div class="wrap">
-  <h1>素材仓库</h1>
-  <p class="sub">买过的、想买的、用在了谁身上——都在这一格一格里。</p>
+  <div class="top"><h1>素材仓库</h1><button class="pill" id="note" type="button">仅本机</button></div>
   <div class="stats">
-    <div class="stat"><b id="sCount">0</b><span>已入库素材</span></div>
+    <div class="stat"><b id="sCount">0</b><span>已入库</span></div>
     <div class="stat"><b id="sSpent">¥0</b><span>累计花费</span></div>
-    <div class="stat hot"><b id="sIdle">0</b><span>买了还没用</span></div>
+    <div class="stat hot"><b id="sIdle">0</b><span>还没用</span></div>
     <div class="stat"><b id="sWish">0</b><span id="sWishSub">愿望单</span></div>
   </div>
-  <div id="note">正在连接存储…</div>
 </div></header>
 
 <style>
@@ -177,7 +180,13 @@ function loadLocal(){try{const d=JSON.parse(localStorage.getItem(LKEY)||'[]');if
 function saveLocal(){try{localStorage.setItem(LKEY,JSON.stringify({items,dels}))}catch(e){note('保存失败：浏览器不允许本地存储，请马上导出备份。')}}
 async function persist(it){if(it)it.updated=Date.now();saveLocal();queue()}
 async function remove(id){items=items.filter(i=>i.id!==id);dels[id]=Date.now();saveLocal();render();queue()}
-function note(t){$('note').textContent=t}
+let lastNote='';
+function note(t){lastNote=t;const n=$('note');n.title=t;n.className='pill';
+  if(/失败|连不上|中断/.test(t)){n.textContent='同步失败';n.classList.add('bad')}
+  else if(/正在/.test(t)){n.textContent='同步中…'}
+  else if(/已同步/.test(t)){n.textContent='已同步 '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});n.classList.add('ok')}
+  else n.textContent=gh.token?'已连接':'仅本机';
+  const f=document.getElementById('fullNote');if(f)f.textContent=t}
 function queue(){if(!gh.token)return;dirty=true;clearTimeout(timer);timer=setTimeout(sync,1500)}
 const ts=i=>i.updated||i.created||0;
 function merge(A,B){
@@ -218,7 +227,7 @@ function stats(){
   $('sSpent').textContent=sumBy(own);
   $('sIdle').textContent=own.filter(i=>!(i.uses||[]).length).length;
   $('sWish').textContent=wish.length;
-  $('sWishSub').textContent='愿望单 · 约 '+sumBy(wish);
+  $('sWishSub').textContent=wish.length?'愿望单 '+sumBy(wish):'愿望单';
   $('catList').innerHTML=[...new Set([...CATS,...items.map(i=>i.cat).filter(Boolean)])].map(c=>`<option value="${esc(c)}">`).join('');
 }
 function chips(pool){
@@ -262,7 +271,7 @@ function render(){
     const ps=Object.keys(m);
     v.innerHTML=ps.length?ps.map(p=>`<section class="proj"><h2>${esc(p)}</h2>${Object.keys(m[p]).map(r=>`<div class="role"><b>${esc(r)}</b><ul>${m[p][r].map(i=>`<li><button data-edit="${esc(i.id)}">${esc(i.name)}</button></li>`).join('')}</ul></div>`).join('')}</section>`).join(''):'<div class="empty">还没有素材登记了用途。编辑素材时在“用在哪里”填上项目和角色，就会汇总到这里。</div>';
   }else{
-    v.innerHTML=`<div class="proj"><h2>手机电脑同步</h2>
+    v.innerHTML=`<div class="proj"><h2>手机电脑同步</h2><p class="full" id="fullNote">${esc(lastNote)}</p>
     ${gh.token?`<p>已连接 GitHub，数据存在你账号下的私密 Gist 里。每次改动会自动同步，打开页面时也会拉取最新数据。</p><div class="acts"><button class="go" id="syncNow">立即同步</button><button id="ghOff">在这台设备上断开</button></div>`:
     `<p>在 GitHub 创建一个只勾选 <b>gist</b> 权限的令牌（Personal access token, classic），粘贴到下面。手机和电脑各粘贴一次同一个令牌，数据就能互通。</p>
     <div class="bar"><input type="search" id="tok" placeholder="ghp_…" autocomplete="off" style="flex:1 1 260px"><button class="go add" id="ghOn">连接</button></div>
@@ -307,6 +316,7 @@ $('addUse').onclick=()=>useRow();
 $('addBtn').onclick=()=>openForm();
 
 /* ---------- events ---------- */
+$('note').addEventListener('click',()=>{tab='data';render();scrollTo(0,0)});
 document.addEventListener('change',async e=>{if(e.target.id!=='file'||!e.target.files[0])return;try{$('io').value=await e.target.files[0].text();document.getElementById('imp').click()}catch(_){$('ioMsg').textContent='读取文件失败'}});
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b){tab=b.dataset.tab;cat='全部';render()}});
 $('cats').addEventListener('click',e=>{const b=e.target.closest('[data-cat]');if(b){cat=b.dataset.cat;render()}});
